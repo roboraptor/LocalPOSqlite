@@ -29,6 +29,8 @@ export default function PosPage() {
   const [savedModalOpen, setSavedModalOpen] = useState(false);
   const [lastPaymentMethod, setLastPaymentMethod] = useState<string>("Cash");
   const hideTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [customName, setCustomName] = useState("");
@@ -194,6 +196,7 @@ export default function PosPage() {
 
   // --- Tab / Table Logic ---
   const handleSelectTab = async (tab: Tab) => {
+    if (submittingRef.current) return;
     // Pokud máme něco v košíku, tak to přidáme k tabu a uložíme (Odložíme)
     if (receipt.length > 0) {
       const mergedItems = [...tab.items, ...receipt];
@@ -209,9 +212,12 @@ export default function PosPage() {
   };
 
   const handleCreateNewTab = async (isTable: boolean, forcedName?: string) => {
+    if (submittingRef.current) return;
     const name = (forcedName || tabInputName).trim();
     if (!name) return alert("Zadej název.");
 
+    submittingRef.current = true;
+    setIsSubmitting(true);
     try {
       const res = await fetch("/api/tabs", {
         method: "POST",
@@ -233,13 +239,19 @@ export default function PosPage() {
       setTabInputName("");
     } catch (e: any) {
       alert(e.message || "Chyba");
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
   const handleSaveTab = async (id?: number, itemsToSave?: Item[]) => {
+    if (submittingRef.current) return;
     const tabId = id || activeTab?.id;
     if (!tabId) return;
 
+    submittingRef.current = true;
+    setIsSubmitting(true);
     try {
       const res = await fetch("/api/tabs", {
         method: "POST",
@@ -255,13 +267,22 @@ export default function PosPage() {
       clearReceipt();
     } catch (e: any) {
       alert(e.message || "Chyba");
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
   // --- Uložení účtenky (Checkout) ---
-  const saveReceipt = async (paymentMethod: string = "Cash") => {
-    if (receipt.length === 0) return alert("Účtenka je prázdná.");
+  const saveReceipt = async (paymentMethod: string = "Cash"): Promise<boolean> => {
+    if (submittingRef.current) return false;
+    if (receipt.length === 0) {
+      alert("Účtenka je prázdná.");
+      return false;
+    }
 
+    submittingRef.current = true;
+    setIsSubmitting(true);
     try {
       const res = await fetch("/api/receipts", {
         method: "POST",
@@ -301,8 +322,13 @@ export default function PosPage() {
       setSavedModalOpen(true);
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
       hideTimerRef.current = setTimeout(() => setSavedModalOpen(false), modal_timeout + 100); // Add a small buffer for the animation
+      return true;
     } catch (e: any) {
       alert(e.message || "Chyba při ukládání.");
+      return false;
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -457,7 +483,11 @@ export default function PosPage() {
               </button>
             )}
             {activeTab && (
-              <button className="btn btn-primary btn-items--tri" onClick={() => handleSaveTab()}>
+              <button
+                className="btn btn-primary btn-items--tri"
+                onClick={() => handleSaveTab()}
+                disabled={isSubmitting}
+              >
                 <div className="btn-items__title">Odložit</div>
                 <div className="btn-items__icon">
                   <Fa.FaFloppyDisk />
@@ -467,7 +497,7 @@ export default function PosPage() {
             <button
               className="btn btn-primary btn-items--tri"
               onClick={() => saveReceipt("Cash")}
-              disabled={receipt.length === 0}
+              disabled={isSubmitting || receipt.length === 0}
             >
               <div className="btn-items__title">{activeTab ? "Zaplatit účet" : "Zaplatit"}</div>
               <div className="btn-items__icon">
@@ -477,7 +507,7 @@ export default function PosPage() {
             <button
               className="btn btn-primary btn-items--tri"
               onClick={openQRModal}
-              disabled={receipt.length === 0}
+              disabled={isSubmitting || receipt.length === 0}
             >
               <div className="btn-items__title">Zaplatit QR</div>
               <div className="btn-items__icon">
@@ -487,7 +517,7 @@ export default function PosPage() {
             <button
               className="btn btn-danger btn-items--tri"
               onClick={clearReceipt}
-              disabled={receipt.length === 0 && !activeTab}
+              disabled={isSubmitting || (receipt.length === 0 && !activeTab)}
             >
               <div className="btn-items__title">{activeTab ? "Zrušit" : "Vyprázdnit"}</div>
               <div className="btn-items__icon">
@@ -598,7 +628,11 @@ export default function PosPage() {
               onChange={(e) => setTabInputName(e.target.value)}
               placeholder="např. Karel..."
             />
-            <button className="btn btn-success" onClick={() => handleCreateNewTab(false)}>
+            <button
+              className="btn btn-success"
+              onClick={() => handleCreateNewTab(false)}
+              disabled={isSubmitting}
+            >
               Vytvořit
             </button>
           </div>
@@ -616,6 +650,7 @@ export default function PosPage() {
                   key={tab.id}
                   className="btn btn-warning"
                   onClick={() => handleSelectTab(tab)}
+                  disabled={isSubmitting}
                   style={{
                     height: "60px",
                     display: "flex",
@@ -690,6 +725,7 @@ export default function PosPage() {
                       key={tab.id}
                       className={`btn ${tabTotal > 0 ? "btn-danger" : "btn-success"}`}
                       onClick={() => handleSelectTab(tab)}
+                      disabled={isSubmitting}
                       style={{
                         height: "60px",
                         display: "flex",
@@ -740,7 +776,13 @@ export default function PosPage() {
         </div>
       </Modal>
 
-      <Modal open={showQRModal} onClose={() => setShowQRModal(false)} title="QR Platba">
+      <Modal
+        open={showQRModal}
+        onClose={() => {
+          if (!isSubmitting) setShowQRModal(false);
+        }}
+        title="QR Platba"
+      >
         <div
           style={{
             display: "flex",
@@ -771,9 +813,10 @@ export default function PosPage() {
         <div className=" modalActions">
           <button
             className="btn btn-success btn-items--tri "
-            onClick={() => {
-              saveReceipt("QR");
-              setShowQRModal(false);
+            disabled={isSubmitting}
+            onClick={async () => {
+              const ok = await saveReceipt("QR");
+              if (ok) setShowQRModal(false);
             }}
           >
             <div className="btn-items__title">Zaplaceno</div>
@@ -781,7 +824,11 @@ export default function PosPage() {
               <Fa.FaQrcode />
             </div>
           </button>
-          <button className="btn btn-ghost btn-items--tri" onClick={() => setShowQRModal(false)}>
+          <button
+            className="btn btn-ghost btn-items--tri"
+            disabled={isSubmitting}
+            onClick={() => setShowQRModal(false)}
+          >
             <div className="btn-items__title">Zrušit</div>
             <div className="btn-items__icon">
               <Fa.FaTrashCan />
