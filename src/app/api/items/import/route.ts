@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/db";
 import { parseItemsImportJson } from "@/lib/importItems";
+import { invalidateStockCache } from "@/lib/stock";
 
 export async function POST(req: NextRequest) {
   try {
@@ -52,6 +53,7 @@ export async function POST(req: NextRequest) {
     });
 
     importTx();
+    invalidateStockCache();
 
     return NextResponse.json({
       success: true,

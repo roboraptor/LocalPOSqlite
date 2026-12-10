@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import db from "@/db"; // Alias @ by měl směřovat do src, nebo použijte relativní cestu '../../../../src/db'
+import db, { getDbPath } from "@/db"; // Alias @ by měl směřovat do src, nebo použijte relativní cestu '../../../../src/db'
 import { Item } from "@/types/db";
-import { calculateItemStock, computeItemUsageCounts, hasItemStock } from "@/lib/stock";
+import {
+  calculateItemStock,
+  computeItemUsageCounts,
+  getCachedUsageCounts,
+  hasItemStock,
+} from "@/lib/stock";
 
 function parseStockPayload(body: Record<string, unknown>):
   | { error: string }
@@ -58,14 +63,16 @@ export async function GET(request: NextRequest) {
 
     let usageCounts = new Map<number, number>();
     if (hasStockItems) {
-      const receiptRows = db
-        .prepare("SELECT items FROM receipts")
-        .all() as { items: string | null }[];
-      const tabRows = db.prepare("SELECT items FROM tabs").all() as { items: string | null }[];
-      usageCounts = computeItemUsageCounts(
-        receiptRows.map((r) => r.items),
-        tabRows.map((t) => t.items),
-      );
+      usageCounts = getCachedUsageCounts(getDbPath(), () => {
+        const receiptRows = db
+          .prepare("SELECT items FROM receipts")
+          .all() as { items: string | null }[];
+        const tabRows = db.prepare("SELECT items FROM tabs").all() as { items: string | null }[];
+        return computeItemUsageCounts(
+          receiptRows.map((r) => r.items),
+          tabRows.map((t) => t.items),
+        );
+      });
     }
 
     const enriched = items.map((item) => {

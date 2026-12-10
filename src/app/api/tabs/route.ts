@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/db";
 import { DbOperationError, transferTabItems } from "@/lib/dbOps";
+import { invalidateStockCache } from "@/lib/stock";
 
 export async function GET() {
   try {
@@ -31,6 +32,7 @@ export async function POST(req: NextRequest) {
         WHERE id = ?
       `);
       stmt.run(itemsStr, now, id);
+      invalidateStockCache();
       return NextResponse.json({ success: true, id });
     } else {
       // Create new tab
@@ -47,6 +49,7 @@ export async function POST(req: NextRequest) {
         now,
         itemsStr,
       );
+      invalidateStockCache();
       return NextResponse.json({ success: true, id: info.lastInsertRowid });
     }
   } catch (error: any) {
@@ -69,6 +72,7 @@ export async function PATCH(req: NextRequest) {
       newTab,
       items: Array.isArray(items) ? items : [],
     });
+    invalidateStockCache();
 
     return NextResponse.json({ success: true, ...result });
   } catch (error: any) {
@@ -92,6 +96,7 @@ export async function DELETE(req: NextRequest) {
     if (info.changes === 0) {
       return NextResponse.json({ error: "Tab nenalezen" }, { status: 404 });
     }
+    invalidateStockCache();
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

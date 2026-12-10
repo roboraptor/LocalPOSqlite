@@ -9,7 +9,7 @@ import { Item, Category, Tab } from "@/types/db";
 import { QRCodeSVG } from "qrcode.react";
 import { generateSpaydString, buildPayliboUrl } from "@/lib/spayd";
 import { formatCurrency } from "@/lib/format";
-import { formatStockNumber, hasItemStock } from "@/lib/stock";
+import { formatStockNumber, hasItemStock, projectRemainingStockAfterAdd } from "@/lib/stock";
 import { toasts } from "@/lib/toasts";
 
 const modal_timeout = 3000;
@@ -125,7 +125,15 @@ export default function PosPage() {
   }, [receipt.length]);
 
   // --- Logika košíku ---
-  const addItem = (item: Item) => setReceipt((r) => [...r, item]);
+  const addItem = (item: Item) => {
+    const projected = projectRemainingStockAfterAdd(item, receipt, activeTab?.items ?? []);
+    if (projected !== null && projected <= 0) {
+      toasts.warning(
+        `${item.name}: sklad vyčerpán (zbývá ${formatStockNumber(projected)} ${item.stock_unit || "ks"})`,
+      );
+    }
+    setReceipt((r) => [...r, item]);
+  };
   const clearReceipt = () => {
     setReceipt([]);
     setSelectedReceiptItemIdx(null);

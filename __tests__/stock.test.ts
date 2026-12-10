@@ -2,7 +2,14 @@
 import { describe, it, expect } from "vitest";
 import Database from "better-sqlite3";
 import { initDb } from "@/db";
-import { computeItemUsageCounts, calculateItemStock, formatStockNumber } from "@/lib/stock";
+import {
+  computeItemUsageCounts,
+  calculateItemStock,
+  formatStockNumber,
+  getCachedUsageCounts,
+  invalidateStockCache,
+  projectRemainingStockAfterAdd,
+} from "@/lib/stock";
 
 describe("stock helpers", () => {
   it("counts usage from both receipts and open tabs and ignores negative/invalid entries", () => {
@@ -94,5 +101,46 @@ describe("stock helpers", () => {
     expect(colNames).toContain("stock_initial");
     expect(colNames).toContain("stock_deduct");
     legacyDb.close();
+  });
+
+  it("caches usage counts per dbPath and recomputes after invalidation", () => {
+    invalidateStockCache();
+    let calls = 0;
+    const loader = () => {
+      calls += 1;
+      return new Map<number, number>([[1, calls]]);
+    };
+
+    const first = getCachedUsageCounts("db-a.db", loader);
+    const second = getCachedUsageCounts("db-a.db", loader);
+    expect(calls).toBe(1);
+    expect(first.get(1)).toBe(1);
+    expect(second.get(1)).toBe(1);
+
+    // Different DB path bypasses previous entry
+    const other = getCachedUsageCounts("db-b.db", loader);
+    expect(calls).toBe(2);
+    expect(other.get(1)).toBe(2);
+
+    // Explicit invalidation forces reload
+    invalidateStockCache();
+    const reloaded = getCachedUsageCounts("db-b.db", loader);
+    expect(calls).toBe(3);
+    expect(reloaded.get(1)).toBe(3);
+  });
+
+  it("projects remaining stock on add without double-counting active tab items", () => {
+    const disabledItem = { id: 1, stock_initial: null, stock_deduct: null, stock_remaining: null };
+    expect(projectRemainingStockAfterAdd(disabledItem, [], [])).toBeNull();
+
+    const pivo = { id: 2, stock_initial: 10, stock_deduct: 1, stock_remaining: 2 };
+    // Empty receipt, no activeTab -> 2 - 1 = 1
+    expect(projectRemainingStockAfterAdd(pivo, [], [])).toBe(1);
+    // 1 already in receipt -> 2 - 2 = 0 (depleted)
+    expect(projectRemainingStockAfterAdd(pivo, [{ id: 2 }], [])).toBe(0);
+
+    // Active tab already holds 2 beers reflected in stock_remaining=2 -> adding 1 more yields 1, not -1
+    const activeTabItems = [{ id: 2 }, { id: 2 }];
+    expect(projectRemainingStockAfterAdd(pivo, [{ id: 2 }, { id: 2 }], activeTabItems)).toBe(1);
   });
 });

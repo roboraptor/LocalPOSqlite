@@ -4,6 +4,7 @@ import path from "path";
 import Database from "better-sqlite3";
 import { initDb, getDb, getDbPath, invalidateDbPath } from "@/db";
 import { seedDb } from "@/dbSeed";
+import { invalidateStockCache } from "@/lib/stock";
 
 const configPath = path.join(process.cwd(), "src", "data", "dbposition.json");
 
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
     const { dbPath } = await request.json();
     fs.writeFileSync(configPath, JSON.stringify({ dbPath }, null, 2));
     invalidateDbPath();
+    invalidateStockCache();
     return NextResponse.json({
       message: "Cesta k databázi byla aktualizována. Připojení k nové databázi proběhne automaticky.",
     });
@@ -65,6 +67,7 @@ export async function PUT(request: Request) {
 
     if (action === "create") {
       initDb();
+      invalidateStockCache();
       return NextResponse.json({ message: "Struktura databáze byla úspěšně vytvořena." });
     }
 
@@ -78,11 +81,13 @@ export async function PUT(request: Request) {
           db.prepare(`DROP TABLE IF EXISTS ${table.name}`).run();
         }
       })();
+      invalidateStockCache();
       return NextResponse.json({ message: "Databáze byla kompletně vymazána." });
     }
 
     if (action === "seed") {
       seedDb();
+      invalidateStockCache();
       return NextResponse.json({ message: "Databáze byla naplněna výchozími daty." });
     }
 

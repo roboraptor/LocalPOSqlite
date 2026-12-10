@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/db";
 import { createReceiptWithTabCleanup } from "@/lib/dbOps";
+import { invalidateStockCache } from "@/lib/stock";
 
 // GET - Načíst všechny účtenky (nebo odhad dalšího ID přes ?nextId=1)
 export async function GET(req: NextRequest) {
@@ -44,6 +45,7 @@ export async function POST(req: NextRequest) {
       eet_bkp,
       eet_pkp,
     });
+    invalidateStockCache();
 
     return NextResponse.json({ success: true, id: result.id });
   } catch (error: any) {
@@ -59,6 +61,7 @@ export async function DELETE(req: NextRequest) {
 
     if (all) {
       db.prepare("DELETE FROM receipts").run();
+      invalidateStockCache();
       return NextResponse.json({ success: true });
     }
 
@@ -67,6 +70,7 @@ export async function DELETE(req: NextRequest) {
       if (info.changes === 0) {
         return NextResponse.json({ error: "Účtenka nenalezena" }, { status: 404 });
       }
+      invalidateStockCache();
       return NextResponse.json({ success: true });
     }
 

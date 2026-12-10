@@ -105,3 +105,50 @@ export function formatStockNumber(value: number): string {
   const rounded = Math.round(value * 100) / 100;
   return Number.isInteger(rounded) ? String(rounded) : String(rounded);
 }
+
+const globalForStockCache = globalThis as unknown as {
+  stockUsageCache?: { dbPath: string; counts: Map<number, number> } | null;
+};
+
+/**
+ * Returns cached item usage counts for the given DB path, loading via `loader` on cache miss.
+ */
+export function getCachedUsageCounts(
+  dbPath: string,
+  loader: () => Map<number, number>,
+): Map<number, number> {
+  const cached = globalForStockCache.stockUsageCache;
+  if (cached && cached.dbPath === dbPath) {
+    return cached.counts;
+  }
+  const counts = loader();
+  globalForStockCache.stockUsageCache = { dbPath, counts };
+  return counts;
+}
+
+/**
+ * Invalidates the in-memory stock usage cache so the next read recomputes from SQLite.
+ */
+export function invalidateStockCache(): void {
+  globalForStockCache.stockUsageCache = null;
+}
+
+/**
+ * Projects remaining stock after adding one unit of `item` to `receipt`,
+ * accounting for units already persisted in `activeTabItems` so they are not subtracted twice.
+ */
+export function projectRemainingStockAfterAdd(
+  item: Pick<Item, "id" | "stock_initial" | "stock_deduct" | "stock_remaining">,
+  receipt: Pick<Item, "id">[],
+  activeTabItems: Pick<Item, "id">[] = [],
+): number | null {
+  if (!hasItemStock(item)) {
+    return null;
+  }
+
+  const baseRemaining = item.stock_remaining ?? item.stock_initial!;
+  const persistedInTabCount = activeTabItems.filter((entry) => entry?.id === item.id).length;
+  const inReceiptCount = receipt.filter((entry) => entry?.id === item.id).length;
+  const additionalCount = inReceiptCount + 1 - persistedInTabCount;
+  return roundStock(baseRemaining - additionalCount * item.stock_deduct!);
+}
