@@ -98,13 +98,18 @@ export default function ReceiptsPage() {
     }
   };
 
+  const activeTabs = useMemo(
+    () => tabs.filter((t) => Array.isArray(t.items) && t.items.length > 0),
+    [tabs],
+  );
+
   // Unikátní seznam pro rychlý filtr podle jména (issued_to u účtenek, name u tabů)
   const issuedToOptions = useMemo(() => {
-    const dataset = viewMode === "receipts" ? receipts : tabs;
+    const dataset = viewMode === "receipts" ? receipts : activeTabs;
     const names = dataset.map((d: any) => (viewMode === "receipts" ? d.issued_to : d.name));
     const set = new Set(names.map((n) => (n ?? "").trim()).filter(Boolean));
     return Array.from(set).sort((a, b) => a.localeCompare(b, "cs"));
-  }, [receipts, tabs, viewMode]);
+  }, [receipts, activeTabs, viewMode]);
 
   // --- seřazení & filtrování ---
   const filtered = useMemo(() => {
@@ -119,9 +124,9 @@ export default function ReceiptsPage() {
             is_table: false,
             is_staff: Boolean(r.is_staff),
           }))
-        : tabs.map((t) => ({
+        : activeTabs.map((t) => ({
             id: t.id,
-            created_at: t.created_at,
+            created_at: t.updated_at || t.created_at,
             issued_to: t.name,
             items: t.items,
             isTab: true,
@@ -146,7 +151,7 @@ export default function ReceiptsPage() {
 
         return true;
       });
-  }, [receipts, tabs, viewMode, q, from, to, issuedTo]);
+  }, [receipts, activeTabs, viewMode, q, from, to, issuedTo]);
 
   if (loading) {
     return (
@@ -276,7 +281,8 @@ export default function ReceiptsPage() {
 
             <div>
               <label htmlFor="reset" className="form-label">
-                Zobrazeno: <strong>{filtered.length}</strong> / {viewMode === "receipts" ? receipts.length : tabs.length}
+                Zobrazeno: <strong>{filtered.length}</strong> /{" "}
+                {viewMode === "receipts" ? receipts.length : activeTabs.length}
               </label>
               <div style={{ display: "flex", gap: "0.5rem" }}>
                 <button

@@ -211,9 +211,15 @@ export default function ClosingPage() {
     [receipts, from, to],
   );
 
-  // Filter tabs in-memory
+  // Filter tabs in-memory (exclude empty permanent tables/staff accounts and filter by last activity)
   const filteredTabs = useMemo(
-    () => tabs.filter((t) => isWithinDateRange(t.created_at, from, to)),
+    () =>
+      tabs.filter(
+        (t) =>
+          Array.isArray(t.items) &&
+          t.items.length > 0 &&
+          isWithinDateRange(t.updated_at || t.created_at, from, to),
+      ),
     [tabs, from, to],
   );
 
