@@ -28,13 +28,30 @@ export function toTimestamp(dateStr: string): number {
   return Number.isFinite(t) ? t : 0;
 }
 
-export function isWithinDateRange(dateStr: string, from: string, to: string): boolean {
-  const ts = toTimestamp(dateStr);
-  const fromBound = from ? new Date(`${from}T00:00:00`).getTime() : null;
-  const toBound = to ? new Date(`${to}T23:59:59`).getTime() : null;
+function normalizeTimePart(timeStr: string | undefined, defaultSeconds: string): string {
+  if (!timeStr) return "";
+  const trimmed = timeStr.trim();
+  if (!trimmed) return "";
+  if (/^\d{2}:\d{2}:\d{2}$/.test(trimmed)) return trimmed;
+  if (/^\d{2}:\d{2}$/.test(trimmed)) return `${trimmed}:${defaultSeconds}`;
+  return "";
+}
 
-  if (fromBound && Number.isFinite(fromBound) && ts < fromBound) return false;
-  if (toBound && Number.isFinite(toBound) && ts > toBound) return false;
+export function isWithinDateRange(
+  dateStr: string,
+  from: string,
+  to: string,
+  fromTime?: string,
+  toTime?: string,
+): boolean {
+  const ts = toTimestamp(dateStr);
+  const startTime = normalizeTimePart(fromTime, "00") || "00:00:00";
+  const endTime = normalizeTimePart(toTime, "59") || "23:59:59";
+  const fromBound = from ? new Date(`${from}T${startTime}.000`).getTime() : null;
+  const toBound = to ? new Date(`${to}T${endTime}.999`).getTime() : null;
+
+  if (fromBound !== null && Number.isFinite(fromBound) && ts < fromBound) return false;
+  if (toBound !== null && Number.isFinite(toBound) && ts > toBound) return false;
   return true;
 }
 

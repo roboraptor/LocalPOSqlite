@@ -118,6 +118,8 @@ export default function ClosingPage() {
   // Date filters
   const [from, setFrom] = useState(""); // YYYY-MM-DD
   const [to, setTo] = useState(""); // YYYY-MM-DD
+  const [fromTime, setFromTime] = useState(""); // HH:mm
+  const [toTime, setToTime] = useState(""); // HH:mm
   const [activePreset, setActivePreset] = useState<"dnes" | "vcera" | "tyden" | "mesic" | "vse" | "custom">("dnes");
 
   // View mode filter: 'sold' (completed), 'all' (completed + open), 'open' (open tabs/tables only)
@@ -193,6 +195,8 @@ export default function ClosingPage() {
       setFrom("");
       setTo("");
     }
+    setFromTime("");
+    setToTime("");
     setActivePreset(preset);
   };
 
@@ -205,10 +209,19 @@ export default function ClosingPage() {
     setActivePreset("custom");
   };
 
+  const handleCustomTimeChange = (type: "from" | "to", val: string) => {
+    if (type === "from") {
+      setFromTime(val);
+    } else {
+      setToTime(val);
+    }
+    setActivePreset("custom");
+  };
+
   // Filter receipts in-memory
   const filteredReceipts = useMemo(
-    () => receipts.filter((r) => isWithinDateRange(r.created_at, from, to)),
-    [receipts, from, to],
+    () => receipts.filter((r) => isWithinDateRange(r.created_at, from, to, fromTime, toTime)),
+    [receipts, from, to, fromTime, toTime],
   );
 
   // Filter tabs in-memory (exclude empty permanent tables/staff accounts and filter by last activity)
@@ -218,9 +231,9 @@ export default function ClosingPage() {
         (t) =>
           Array.isArray(t.items) &&
           t.items.length > 0 &&
-          isWithinDateRange(t.updated_at || t.created_at, from, to),
+          isWithinDateRange(t.updated_at || t.created_at, from, to, fromTime, toTime),
       ),
-    [tabs, from, to],
+    [tabs, from, to, fromTime, toTime],
   );
 
   // Aggregate stats based on active view mode
@@ -369,9 +382,13 @@ export default function ClosingPage() {
 
   const dateRangeLabel = () => {
     if (!from && !to) return "Všechna data";
-    if (from === to) return new Date(from).toLocaleDateString("cs-CZ");
-    const fromStr = from ? new Date(from).toLocaleDateString("cs-CZ") : "...";
-    const toStr = to ? new Date(to).toLocaleDateString("cs-CZ") : "...";
+    if (from === to && !fromTime && !toTime) return new Date(from).toLocaleDateString("cs-CZ");
+    const fromStr = from
+      ? `${new Date(from).toLocaleDateString("cs-CZ")}${fromTime ? ` ${fromTime}` : ""}`
+      : "...";
+    const toStr = to
+      ? `${new Date(to).toLocaleDateString("cs-CZ")}${toTime ? ` ${toTime}` : ""}`
+      : "...";
     return `${fromStr} – ${toStr}`;
   };
 
@@ -446,6 +463,15 @@ export default function ClosingPage() {
                   value={from}
                   onChange={(e) => handleCustomDateChange("from", e.target.value)}
                 />
+                <input
+                  id="fromTime"
+                  type="time"
+                  aria-label="Čas od"
+                  className="input"
+                  style={{ width: "auto", minHeight: "38px" }}
+                  value={fromTime}
+                  onChange={(e) => handleCustomTimeChange("from", e.target.value)}
+                />
               </div>
               <div className="d-flex align-items-center gap-2">
                 <label htmlFor="to" className="form-label mb-0 text-nowrap">Do:</label>
@@ -456,6 +482,15 @@ export default function ClosingPage() {
                   style={{ width: "auto", minHeight: "38px" }}
                   value={to}
                   onChange={(e) => handleCustomDateChange("to", e.target.value)}
+                />
+                <input
+                  id="toTime"
+                  type="time"
+                  aria-label="Čas do"
+                  className="input"
+                  style={{ width: "auto", minHeight: "38px" }}
+                  value={toTime}
+                  onChange={(e) => handleCustomTimeChange("to", e.target.value)}
                 />
               </div>
             </div>
