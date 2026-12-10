@@ -2,7 +2,11 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import Database from "better-sqlite3";
 import { initDb } from "@/db";
-import { transferTabItems, createReceiptWithTabCleanup } from "@/lib/dbOps";
+import {
+  transferTabItems,
+  createReceiptWithTabCleanup,
+  updateCategoryWithCascade,
+} from "@/lib/dbOps";
 import type { Item } from "@/types/db";
 
 const makeItem = (id: number, name: string, price: number): Item => ({
@@ -201,5 +205,48 @@ describe("dbOps", () => {
     expect(receiptRow.payment_method).toBe("QR");
     expect(JSON.parse(tableRow.items)).toEqual([]);
     expect(tableRow.updated_at).toBe(payNow);
+  });
+
+  it("cascades category rename to items without affecting other categories", () => {
+    const cat1 = memDb
+      .prepare("INSERT INTO categories (name, color, icon, position) VALUES (?, ?, ?, ?)")
+      .run("Nápoje", "#22c55e", "FaBeerMugEmpty", 1);
+    memDb
+      .prepare("INSERT INTO categories (name, color, icon, position) VALUES (?, ?, ?, ?)")
+      .run("Jídlo", "#22c55e", "FaBurger", 2);
+
+    memDb
+      .prepare("INSERT INTO items (name, price, category, position) VALUES (?, ?, ?, ?)")
+      .run("Pivo", 45, "Nápoje", 1);
+    memDb
+      .prepare("INSERT INTO items (name, price, category, position) VALUES (?, ?, ?, ?)")
+      .run("Kofola", 40, "Nápoje", 2);
+    memDb
+      .prepare("INSERT INTO items (name, price, category, position) VALUES (?, ?, ?, ?)")
+      .run("Klobása", 80, "Jídlo", 3);
+
+    const res = updateCategoryWithCascade(memDb, {
+      id: Number(cat1.lastInsertRowid),
+      name: "Pití",
+      color: "#3b82f6",
+      icon: "FaGlassWater",
+      position: 1,
+    });
+    expect(res.updated).toBe(true);
+
+    const items = memDb
+      .prepare("SELECT name, category FROM items ORDER BY position ASC")
+      .all() as { name: string; category: string }[];
+    expect(items).toEqual([
+      { name: "Pivo", category: "Pití" },
+      { name: "Kofola", category: "Pití" },
+      { name: "Klobása", category: "Jídlo" },
+    ]);
+
+    const missing = updateCategoryWithCascade(memDb, {
+      id: 9999,
+      name: "Neexistuje",
+    });
+    expect(missing.updated).toBe(false);
   });
 });

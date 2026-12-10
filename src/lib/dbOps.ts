@@ -187,3 +187,49 @@ export function createReceiptWithTabCleanup(
   return tx();
 }
 
+export interface UpdateCategoryPayload {
+  id: number;
+  name: string;
+  color?: string | null;
+  icon?: string | null;
+  position?: number;
+}
+
+/**
+ * Updates a category and cascades any name change to items.category inside a single transaction.
+ */
+export function updateCategoryWithCascade(
+  database: Database.Database,
+  payload: UpdateCategoryPayload,
+): { updated: boolean } {
+  const tx = database.transaction(() => {
+    const existing = database
+      .prepare("SELECT name FROM categories WHERE id = ?")
+      .get(payload.id) as { name: string } | undefined;
+
+    if (!existing) {
+      return { updated: false };
+    }
+
+    database
+      .prepare("UPDATE categories SET name = ?, color = ?, icon = ?, position = ? WHERE id = ?")
+      .run(
+        payload.name,
+        payload.color ?? null,
+        payload.icon ?? null,
+        payload.position || 0,
+        payload.id,
+      );
+
+    if (existing.name !== payload.name) {
+      database
+        .prepare("UPDATE items SET category = ? WHERE category = ?")
+        .run(payload.name, existing.name);
+    }
+
+    return { updated: true };
+  });
+
+  return tx();
+}
+

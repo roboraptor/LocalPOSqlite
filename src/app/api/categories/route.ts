@@ -1,6 +1,7 @@
 // c:\projects\LocalPOSjson\src\app\api\categories\route.ts
 import { NextResponse } from "next/server";
 import db from "@/db";
+import { updateCategoryWithCascade } from "@/lib/dbOps";
 
 export async function GET() {
   try {
@@ -41,14 +42,18 @@ export async function POST(req: Request) {
 export async function PUT(req: Request) {
   try {
     const { id, name, color, icon, position } = await req.json();
-    if (!id || !name) {
+    const trimmedName = typeof name === "string" ? name.trim() : "";
+    if (!id || !trimmedName) {
       return NextResponse.json({ error: "ID a název jsou povinné" }, { status: 400 });
     }
-    const stmt = db.prepare(
-      "UPDATE categories SET name = ?, color = ?, icon = ?, position = ? WHERE id = ?",
-    );
-    const info = stmt.run(name, color, icon, position || 0, id);
-    if (info.changes === 0) {
+    const result = updateCategoryWithCascade(db, {
+      id: Number(id),
+      name: trimmedName,
+      color,
+      icon,
+      position: Number(position) || 0,
+    });
+    if (!result.updated) {
       return NextResponse.json({ error: "Kategorie nenalezena" }, { status: 404 });
     }
     return NextResponse.json({ success: true });
