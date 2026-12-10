@@ -254,8 +254,48 @@ export default function PosPage() {
   // --- Tab / Table Logic ---
   const handleSelectTab = async (tab: Tab) => {
     if (submittingRef.current) return;
-    // Pokud máme něco v košíku, tak to přidáme k tabu a uložíme (Odložíme)
-    if (receipt.length > 0) {
+
+    if (activeTab && tab.id === activeTab.id) {
+      await handleSaveTab(activeTab.id, receipt);
+      setShowNameModal(false);
+      setShowTableModal(false);
+      setShowStaffModal(false);
+      return;
+    }
+
+    if (activeTab && receipt.length > 0) {
+      if (!confirm(`Přesunout položky z "${activeTab.name}" na "${tab.name}"?`)) {
+        return;
+      }
+
+      submittingRef.current = true;
+      setIsSubmitting(true);
+      try {
+        const res = await fetch("/api/tabs", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fromTabId: activeTab.id,
+            toTabId: tab.id,
+            items: receipt,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || "Chyba při přesunu tabu.");
+        }
+
+        await fetchAllData();
+        clearReceipt();
+      } catch (e: any) {
+        alert(e.message || "Chyba při přesunu tabu.");
+        return;
+      } finally {
+        submittingRef.current = false;
+        setIsSubmitting(false);
+      }
+    } else if (receipt.length > 0) {
+      // Pokud máme něco v košíku (bez aktivního tabu), tak to přidáme k tabu a uložíme (Odložíme)
       const mergedItems = [...tab.items, ...receipt];
       await handleSaveTab(tab.id, mergedItems);
     } else {
@@ -263,6 +303,7 @@ export default function PosPage() {
       setActiveTab(tab);
       setReceipt(tab.items);
     }
+
     setShowNameModal(false);
     setShowTableModal(false);
     setShowStaffModal(false);
@@ -273,26 +314,53 @@ export default function PosPage() {
     const name = (forcedName || tabInputName).trim();
     if (!name) return alert("Zadej název.");
 
+    const isTransfer = Boolean(activeTab && receipt.length > 0);
+    if (
+      isTransfer &&
+      !confirm(`Přesunout položky z "${activeTab!.name}" na nový účet "${name}"?`)
+    ) {
+      return;
+    }
+
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const res = await fetch("/api/tabs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          is_permanent: isTable ? 1 : 0,
-          is_table: isTable,
-          is_staff: false,
-          items: receipt, // uloží se rovnou i s aktuálním košíkem, ať je prázdný nebo ne
-        }),
-      });
-      if (!res.ok) throw new Error("Chyba při ukládání tabu.");
+      const res = isTransfer
+        ? await fetch("/api/tabs", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              fromTabId: activeTab!.id,
+              newTab: {
+                name,
+                is_permanent: isTable ? 1 : 0,
+                is_table: isTable,
+                is_staff: false,
+              },
+              items: receipt,
+            }),
+          })
+        : await fetch("/api/tabs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name,
+              is_permanent: isTable ? 1 : 0,
+              is_table: isTable,
+              is_staff: false,
+              items: receipt, // uloží se rovnou i s aktuálním košíkem, ať je prázdný nebo ne
+            }),
+          });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Chyba při ukládání tabu.");
+      }
 
       await fetchAllData();
       clearReceipt();
       setShowNameModal(false);
       setShowTableModal(false);
+      setShowStaffModal(false);
       setTabInputName("");
     } catch (e: any) {
       alert(e.message || "Chyba");
@@ -702,26 +770,33 @@ export default function PosPage() {
               className="grid-tiny"
               style={{ gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))" }}
             >
-              {regularTabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  className="btn btn-warning"
-                  onClick={() => handleSelectTab(tab)}
-                  disabled={isSubmitting}
-                  style={{
-                    height: "60px",
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <strong>{tab.name}</strong>
-                  <small>
-                    {fmt(tab.items.reduce((acc: number, i: Item) => acc + (i.price || 0), 0))}
-                  </small>
-                </button>
-              ))}
+              {regularTabs.map((tab) => {
+                const isCurrentActive = activeTab?.id === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    className={`btn ${isCurrentActive ? "btn-primary" : "btn-warning"}`}
+                    onClick={() => handleSelectTab(tab)}
+                    disabled={isSubmitting}
+                    style={{
+                      height: "60px",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      outline: isCurrentActive ? "2px solid #fff" : undefined,
+                    }}
+                  >
+                    <strong>
+                      {tab.name}
+                      {isCurrentActive ? " (Aktivní)" : ""}
+                    </strong>
+                    <small>
+                      {fmt(tab.items.reduce((acc: number, i: Item) => acc + (i.price || 0), 0))}
+                    </small>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -773,6 +848,7 @@ export default function PosPage() {
                 style={{ gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))" }}
               >
                 {picker.list.map((tab) => {
+                  const isCurrentActive = activeTab?.id === tab.id;
                   const tabTotal = tab.items.reduce(
                     (acc: number, i: Item) => acc + (i.price || 0),
                     0,
@@ -780,7 +856,7 @@ export default function PosPage() {
                   return (
                     <button
                       key={tab.id}
-                      className={`btn ${tabTotal > 0 ? "btn-danger" : "btn-success"}`}
+                      className={`btn ${isCurrentActive ? "btn-primary" : tabTotal > 0 ? "btn-danger" : "btn-success"}`}
                       onClick={() => handleSelectTab(tab)}
                       disabled={isSubmitting}
                       style={{
@@ -789,9 +865,13 @@ export default function PosPage() {
                         flexDirection: "column",
                         alignItems: "center",
                         justifyContent: "center",
+                        outline: isCurrentActive ? "2px solid #fff" : undefined,
                       }}
                     >
-                      <strong>{tab.name}</strong>
+                      <strong>
+                        {tab.name}
+                        {isCurrentActive ? " (Aktivní)" : ""}
+                      </strong>
                       {tabTotal > 0 ? <small>{fmt(tabTotal)}</small> : <small>Volný</small>}
                     </button>
                   );

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/db";
+import { DbOperationError, transferTabItems } from "@/lib/dbOps";
 
 export async function GET() {
   try {
@@ -49,6 +50,31 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, id: info.lastInsertRowid });
     }
   } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const { fromTabId, toTabId, newTab, items } = body;
+
+    if (!fromTabId) {
+      return NextResponse.json({ error: "Chybí ID zdrojového účtu." }, { status: 400 });
+    }
+
+    const result = transferTabItems(db, {
+      fromTabId: Number(fromTabId),
+      toTabId: toTabId != null ? Number(toTabId) : undefined,
+      newTab,
+      items: Array.isArray(items) ? items : [],
+    });
+
+    return NextResponse.json({ success: true, ...result });
+  } catch (error: any) {
+    if (error instanceof DbOperationError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
