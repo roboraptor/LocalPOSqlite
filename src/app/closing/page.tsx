@@ -92,7 +92,9 @@ function PrintPaymentLines({
     { label: "Karta", data: payments.card },
     { label: "QR platba", data: payments.qr },
     { label: "Ostatní", data: payments.other },
-  ].filter((r) => r.data.amount > 0);
+  ]
+    .filter((r) => r.data.amount > 0)
+    .sort((a, b) => b.data.amount - a.data.amount);
 
   return (
     <>
@@ -627,6 +629,7 @@ export default function ClosingPage() {
                 },
               ]
                 .filter((row) => row.visible)
+                .sort((a, b) => b.amount - a.amount)
                 .map((row, idx, arr) => (
                   <div key={row.key} className={idx < arr.length - 1 ? "mb-3" : undefined}>
                     <div className="d-flex justify-content-between align-items-center mb-1">
