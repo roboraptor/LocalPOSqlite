@@ -12,6 +12,7 @@ import { formatCurrency } from "@/lib/format";
 import { formatStockNumber, hasItemStock } from "@/lib/stock";
 
 const modal_timeout = 3000;
+const DRAFT_CART_KEY = "localpos_draft_cart_v1";
 
 export default function PosPage() {
   // --- Data ---
@@ -24,6 +25,8 @@ export default function PosPage() {
   const [receipt, setReceipt] = useState<Item[]>([]);
   const [selectedReceiptItemIdx, setSelectedReceiptItemIdx] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<Tab | null>(null);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const initialLoadDoneRef = useRef(false);
 
   // --- Modals State ---
   const [savedModalOpen, setSavedModalOpen] = useState(false);
@@ -47,21 +50,44 @@ export default function PosPage() {
 
   // --- Načtení dat při startu ---
   const fetchAllData = async () => {
+    let loadedTabs: Tab[] = [];
     try {
       const [itemsRes, catsRes, tabsRes, generalRes] = await Promise.all([
         fetch("/api/items"),
         fetch("/api/categories"),
-        fetch("/api/tabs"),
+        fetch("/api/tabs", { cache: "no-store" }),
         fetch("/api/general"),
       ]);
 
       if (itemsRes.ok) setItems(await itemsRes.json());
       if (catsRes.ok) setCategories(await catsRes.json());
-      if (tabsRes.ok) setTabsList(await tabsRes.json());
+      if (tabsRes.ok) {
+        loadedTabs = await tabsRes.json();
+        setTabsList(loadedTabs);
+      }
       if (generalRes.ok) setGeneralSettings(await generalRes.json());
     } catch (error) {
       console.error("Chyba načítání dat:", error);
     } finally {
+      if (!initialLoadDoneRef.current) {
+        initialLoadDoneRef.current = true;
+        try {
+          const rawDraft = localStorage.getItem(DRAFT_CART_KEY);
+          if (rawDraft) {
+            const parsed = JSON.parse(rawDraft);
+            if (Array.isArray(parsed?.receipt)) {
+              setReceipt(parsed.receipt);
+            }
+            if (parsed?.activeTabId != null) {
+              const foundTab = loadedTabs.find((t) => t.id === parsed.activeTabId) ?? null;
+              setActiveTab(foundTab);
+            }
+          }
+        } catch {
+          // ignore malformed localStorage draft
+        }
+        setDraftRestored(true);
+      }
       setLoading(false);
     }
   };
@@ -70,12 +96,43 @@ export default function PosPage() {
     fetchAllData();
   }, []);
 
+  useEffect(() => {
+    if (!draftRestored) return;
+    try {
+      if (receipt.length === 0 && !activeTab) {
+        localStorage.removeItem(DRAFT_CART_KEY);
+      } else {
+        localStorage.setItem(
+          DRAFT_CART_KEY,
+          JSON.stringify({ receipt, activeTabId: activeTab?.id ?? null }),
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [receipt, activeTab, draftRestored]);
+
+  useEffect(() => {
+    if (receipt.length === 0) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [receipt.length]);
+
   // --- Logika košíku ---
   const addItem = (item: Item) => setReceipt((r) => [...r, item]);
   const clearReceipt = () => {
     setReceipt([]);
     setSelectedReceiptItemIdx(null);
     setActiveTab(null);
+    try {
+      localStorage.removeItem(DRAFT_CART_KEY);
+    } catch {
+      // ignore storage errors
+    }
   };
   const removeItem = (indexToRemove: number) =>
     setReceipt((r) => r.filter((_, idx) => idx !== indexToRemove));
