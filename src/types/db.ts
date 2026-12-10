@@ -63,7 +63,7 @@ export interface GeneralSettings {
   bank_iban: string | null;
   trx_msg: string | null;
   trx_vs_enabled: number;
-  trx_ks: number | null;
+  trx_ks: string | null;
   eet_enable: number;
   tax_rate: number;
   organization_vat_id: string;

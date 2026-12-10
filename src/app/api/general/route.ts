@@ -15,17 +15,18 @@ export async function GET() {
 const pickStr = (body: any, current: any, key: string, fallback = "") =>
   (body[key] !== undefined ? body[key] : current[key]) || fallback;
 
-const pickNullableStr = (body: any, current: any, key: string) =>
-  (body[key] !== undefined ? body[key] : current[key]) || null;
+const pickNullableStr = (body: any, current: any, key: string) => {
+  const raw = body[key] !== undefined ? body[key] : current[key];
+  if (raw === null || raw === undefined) return null;
+  const trimmed = String(raw).trim();
+  return trimmed || null;
+};
 
 const pickBool = (body: any, current: any, key: string) =>
   body[key] !== undefined ? (body[key] ? 1 : 0) : current[key] || 0;
 
 const pickNum = (body: any, current: any, key: string, fallback = 0) =>
   Number(body[key] !== undefined ? body[key] : current[key]) || fallback;
-
-const pickNullableNum = (body: any, current: any, key: string) =>
-  body[key] !== undefined ? (body[key] ? Number(body[key]) : null) : current[key] ?? null;
 
 // POST /api/general - Uložit nastavení (UPDATE)
 export async function POST(req: Request) {
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
       pickNullableStr(body, current, "bank_iban"),
       pickNullableStr(body, current, "trx_msg"),
       pickBool(body, current, "trx_vs_enabled"),
-      pickNullableNum(body, current, "trx_ks"),
+      pickNullableStr(body, current, "trx_ks"),
       pickBool(body, current, "eet_enable"),
       pickBool(body, current, "use_external_qr_api"),
       pickStr(body, current, "currency", "CZK"),

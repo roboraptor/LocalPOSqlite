@@ -71,7 +71,7 @@ export function initDb(targetDb?: Database.Database) {
       bank_iban TEXT,
       trx_msg TEXT,
       trx_vs_enabled INTEGER DEFAULT 0,
-      trx_ks INTEGER,
+      trx_ks TEXT,
       tax_rate REAL DEFAULT 21.0,
       organization_vat_id TEXT,
       tax_enabled INTEGER DEFAULT 0,
@@ -221,6 +221,67 @@ export function initDb(targetDb?: Database.Database) {
   }
   if (!cdCols.some((c) => c.name === "auto_delays")) {
     database.exec("ALTER TABLE customer_display_settings ADD COLUMN auto_delays TEXT DEFAULT '{}'");
+  }
+
+  const generalCols = database.prepare("PRAGMA table_info(general)").all() as {
+    name: string;
+    type: string;
+  }[];
+  const trxKsCol = generalCols.find((c) => c.name === "trx_ks");
+  if (trxKsCol && trxKsCol.type.toUpperCase() !== "TEXT") {
+    const migrateGeneral = database.transaction(() => {
+      const latestCols = database.prepare("PRAGMA table_info(general)").all() as {
+        name: string;
+        type: string;
+      }[];
+      const latestTrxKs = latestCols.find((c) => c.name === "trx_ks");
+      if (!latestTrxKs || latestTrxKs.type.toUpperCase() === "TEXT") return;
+
+      database.exec(`
+        DROP TABLE IF EXISTS general_new;
+        CREATE TABLE general_new (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          organization_name TEXT,
+          organization_address TEXT,
+          organization_owner TEXT,
+          currency TEXT DEFAULT 'CZK',
+          organization_id TEXT,
+          bank_iban TEXT,
+          trx_msg TEXT,
+          trx_vs_enabled INTEGER DEFAULT 0,
+          trx_ks TEXT,
+          tax_rate REAL DEFAULT 21.0,
+          organization_vat_id TEXT,
+          tax_enabled INTEGER DEFAULT 0,
+          receipt_title TEXT,
+          receipt_header TEXT,
+          receipt_header_enabled INTEGER DEFAULT 0,
+          receipt_footer TEXT,
+          receipt_footer_enabled INTEGER DEFAULT 0,
+          eet_enable INTEGER DEFAULT 0,
+          use_external_qr_api INTEGER DEFAULT 0
+        );
+      `);
+
+      const currentColNames = latestCols.map((c) => c.name);
+      const newColNames = (
+        database.prepare("PRAGMA table_info(general_new)").all() as { name: string }[]
+      ).map((c) => c.name);
+      const sharedCols = newColNames.filter((c) => currentColNames.includes(c));
+      const selectExprs = sharedCols.map((c) =>
+        c === "trx_ks"
+          ? "CASE WHEN trx_ks IS NULL OR TRIM(CAST(trx_ks AS TEXT)) = '' THEN NULL ELSE CAST(trx_ks AS TEXT) END AS trx_ks"
+          : c,
+      );
+
+      database.exec(`
+        INSERT INTO general_new (${sharedCols.join(", ")})
+        SELECT ${selectExprs.join(", ")} FROM general;
+        DROP TABLE general;
+        ALTER TABLE general_new RENAME TO general;
+      `);
+    });
+    migrateGeneral();
   }
 
   return database;

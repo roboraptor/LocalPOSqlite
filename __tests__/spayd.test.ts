@@ -60,7 +60,7 @@ describe("buildPayliboUrl", () => {
       branding: true,
     });
     expect(url).toBe(
-      "http://api.paylibo.com/paylibo/generator/czech/image?accountPrefix=19&accountNumber=2000145399&bankCode=0800&amount=150.00&currency=CZK&vs=1234567890&ks=0308&message=Platba&size=256&branding=true",
+      "https://api.paylibo.com/paylibo/generator/czech/image?accountPrefix=19&accountNumber=2000145399&bankCode=0800&amount=150.00&currency=CZK&vs=1234567890&ks=0308&message=Platba&size=256&branding=true",
     );
   });
 
@@ -75,7 +75,7 @@ describe("buildPayliboUrl", () => {
       branding: true,
     });
     expect(url).toBe(
-      "http://api.paylibo.com/paylibo/generator/czech/string?accountNumber=2000145399&bankCode=0800&amount=250.00&currency=CZK&vs=1234567890&ks=0308",
+      "https://api.paylibo.com/paylibo/generator/czech/string?accountNumber=2000145399&bankCode=0800&amount=250.00&currency=CZK&vs=1234567890&ks=0308",
     );
   });
 
@@ -88,7 +88,7 @@ describe("buildPayliboUrl", () => {
       branding: true,
     });
     expect(url).toBe(
-      "http://api.paylibo.com/paylibo/generator/image?iban=SK3112000000198742637541&amount=100.00&currency=EUR&size=128&branding=true",
+      "https://api.paylibo.com/paylibo/generator/image?iban=SK3112000000198742637541&amount=100.00&currency=EUR&size=128&branding=true",
     );
   });
 });

@@ -10,6 +10,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { generateSpaydString, buildPayliboUrl } from "@/lib/spayd";
 import { formatCurrency } from "@/lib/format";
 import { formatStockNumber, hasItemStock } from "@/lib/stock";
+import { toasts } from "@/lib/toasts";
 
 const modal_timeout = 3000;
 const DRAFT_CART_KEY = "localpos_draft_cart_v1";
@@ -45,6 +46,7 @@ export default function PosPage() {
   const [tabInputName, setTabInputName] = useState("");
 
   const [showQRModal, setShowQRModal] = useState(false);
+  const [externalQrFailed, setExternalQrFailed] = useState(false);
   const [nextReceiptId, setNextReceiptId] = useState<string>("");
   const [generalSettings, setGeneralSettings] = useState<any>({});
 
@@ -180,6 +182,7 @@ export default function PosPage() {
   }, [generalSettings, total, receipt, currency, vs]);
 
   const openQRModal = async () => {
+    setExternalQrFailed(false);
     if (generalSettings?.trx_vs_enabled) {
       try {
         const res = await fetch("/api/receipts?nextId=1", { cache: "no-store" });
@@ -195,6 +198,10 @@ export default function PosPage() {
     }
     setShowQRModal(true);
   };
+
+  useEffect(() => {
+    setExternalQrFailed(false);
+  }, [externalQrUrl, showQRModal]);
 
   // --- Synchronizace s klientským displejem ---
   useEffect(() => {
@@ -422,6 +429,16 @@ export default function PosPage() {
       });
 
       if (!res.ok) throw new Error("Chyba při ukládání.");
+      const savedData = await res.json().catch(() => ({}));
+
+      if (
+        paymentMethod === "QR" &&
+        vs &&
+        savedData?.id != null &&
+        String(savedData.id) !== String(vs)
+      ) {
+        toasts.warning(`Účtenka uložena pod #${savedData.id}, QR kód měl VS ${vs}.`);
+      }
 
       await fetchAllData();
       clearReceipt();
@@ -915,14 +932,23 @@ export default function PosPage() {
           {spaydString ? (
             <>
               <div style={{ background: "white", padding: "16px", borderRadius: "8px" }}>
-                {externalQrUrl ? (
-                  <img src={externalQrUrl} alt="QR Platba" width={256} height={256} />
+                {externalQrUrl && !externalQrFailed ? (
+                  <img
+                    src={externalQrUrl}
+                    alt="QR Platba"
+                    width={256}
+                    height={256}
+                    onError={() => setExternalQrFailed(true)}
+                  />
                 ) : (
                   <QRCodeSVG value={spaydString} size={256} />
                 )}
               </div>
               <div style={{ textAlign: "center" }}>
                 <h3 style={{ margin: "0 0 10px 0" }}>K úhradě: {fmt(total)}</h3>
+                {vs && (
+                  <p style={{ margin: "0 0 6px 0", fontWeight: 600 }}>VS: {vs}</p>
+                )}
                 <p style={{ margin: 0, color: "#666" }}>Oskenujte QR kód v bankovní aplikaci.</p>
               </div>
             </>

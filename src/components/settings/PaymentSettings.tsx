@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import * as Fa from "react-icons/fa6";
 import { QRCodeSVG } from "qrcode.react";
 import { generateSpaydString, buildPayliboUrl } from "@/lib/spayd";
@@ -56,6 +56,7 @@ const parseBool = (val: unknown) => val === 1 || val === "1" || val === true || 
 export default function PaymentSettings() {
   const [ibanStatus, setIbanStatus] = useState<"valid" | "invalid" | null>(null);
   const [testAmount, setTestAmount] = useState<string>("250.00");
+  const [payliboPreviewFailed, setPayliboPreviewFailed] = useState(false);
 
   const {
     loading,
@@ -124,6 +125,10 @@ export default function PaymentSettings() {
     () => buildPayliboUrl("string", previewOptions),
     [previewOptions],
   );
+
+  useEffect(() => {
+    setPayliboPreviewFailed(false);
+  }, [previewPayliboImageUrl]);
 
   if (loading) return <div className="card skeleton"></div>;
 
@@ -265,30 +270,43 @@ export default function PaymentSettings() {
               {formData.use_external_qr_api && previewPayliboImageUrl && previewPayliboStringUrl ? (
                 <div className="row align-items-center bg-dark p-3 rounded mx-0">
                   <div className="col-auto">
-                    <img
-                      src={previewPayliboImageUrl}
-                      alt="QR Platba"
-                      width={128}
-                      height={128}
-                      style={{ background: "white", borderRadius: 8 }}
-                    />
+                    {payliboPreviewFailed ? (
+                      <div style={{ background: "white", padding: 6, borderRadius: 8 }}>
+                        <QRCodeSVG value={previewSpayd} size={116} level="M" includeMargin={false} />
+                      </div>
+                    ) : (
+                      <img
+                        src={previewPayliboImageUrl}
+                        alt="QR Platba"
+                        width={128}
+                        height={128}
+                        style={{ background: "white", borderRadius: 8 }}
+                        onError={() => setPayliboPreviewFailed(true)}
+                      />
+                    )}
                   </div>
                   <div className="col">
                     <div className="mb-2">
                       <label className="small fw-bold text-mute d-block">
                         SPAYD Řetězec (Paylibo API):
                       </label>
-                      <iframe
-                        src={previewPayliboStringUrl}
-                        style={{
-                          width: "100%",
-                          height: "50px",
-                          border: "none",
-                          overflow: "hidden",
-                          background: "transparent",
-                        }}
-                        title="Paylibo SPAYD String"
-                      />
+                      {payliboPreviewFailed ? (
+                        <div className="text-warning small">
+                          Externí API Paylibo není dostupné — zobrazen lokální fallback QR kód.
+                        </div>
+                      ) : (
+                        <iframe
+                          src={previewPayliboStringUrl}
+                          style={{
+                            width: "100%",
+                            height: "50px",
+                            border: "none",
+                            overflow: "hidden",
+                            background: "transparent",
+                          }}
+                          title="Paylibo SPAYD String"
+                        />
+                      )}
                     </div>
                     <div className="text-mute small">
                       <Fa.FaCircleInfo className="me-1" />

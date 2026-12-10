@@ -34,6 +34,7 @@ export default function CustomerDisplayPage() {
   const [favoriteIconNames, setFavoriteIconNames] = useState<string[]>([]);
   const [particles, setParticles] = useState<any[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [externalQrFailed, setExternalQrFailed] = useState(false);
   const lastToggleIdRef = useRef<number | null>(null);
 
   // Generování plovoucích ikon na pozadí
@@ -218,6 +219,10 @@ export default function CustomerDisplayPage() {
     };
   }, [state.fullscreenToggleId]);
 
+  useEffect(() => {
+    setExternalQrFailed(false);
+  }, [state.externalQrUrl, state.showQRModal]);
+
   const receipt = state?.receipt || [];
   const total = receipt.reduce((sum, item) => sum + (item?.price || 0), 0);
   const hasItems = receipt.length > 0;
@@ -341,8 +346,14 @@ export default function CustomerDisplayPage() {
           <div className="modal-card">
             <h2 style={{ marginBottom: "1.5rem", fontWeight: 700 }}>QR Platba</h2>
             <div className="qr-container">
-              {state.externalQrUrl ? (
-                <img src={state.externalQrUrl} alt="QR Platba" width={256} height={256} />
+              {state.externalQrUrl && !externalQrFailed ? (
+                <img
+                  src={state.externalQrUrl}
+                  alt="QR Platba"
+                  width={256}
+                  height={256}
+                  onError={() => setExternalQrFailed(true)}
+                />
               ) : (
                 <QRCodeSVG value={state.spaydString} size={256} />
               )}

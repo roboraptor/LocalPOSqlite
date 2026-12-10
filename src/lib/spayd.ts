@@ -97,5 +97,5 @@ export function buildPayliboUrl(
   }
 
   const route = isCzechIban ? `czech/${kind}` : kind;
-  return `http://api.paylibo.com/paylibo/generator/${route}?${params.toString()}`;
+  return `https://api.paylibo.com/paylibo/generator/${route}?${params.toString()}`;
 }

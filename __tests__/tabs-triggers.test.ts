@@ -122,4 +122,40 @@ describe("tabs timestamp & cleanup triggers", () => {
     expect(row.tap_x).toBe(400);
     expect(row.tap_y).toBe(150);
   });
+
+  it("migrates legacy general.trx_ks from INTEGER to TEXT and preserves leading zeros", () => {
+    const legacyDb = new Database(":memory:");
+    legacyDb.exec(`
+      CREATE TABLE general (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        organization_name TEXT,
+        trx_ks INTEGER
+      );
+      INSERT INTO general (id, organization_name, trx_ks) VALUES (1, 'Klub', 308);
+    `);
+
+    initDb(legacyDb);
+
+    const cols = legacyDb.prepare("PRAGMA table_info(general)").all() as {
+      name: string;
+      type: string;
+    }[];
+    const trxKsCol = cols.find((c) => c.name === "trx_ks");
+    expect(trxKsCol?.type.toUpperCase()).toBe("TEXT");
+
+    const before = legacyDb.prepare("SELECT organization_name, trx_ks FROM general WHERE id = 1").get() as {
+      organization_name: string;
+      trx_ks: string;
+    };
+    expect(before.organization_name).toBe("Klub");
+    expect(before.trx_ks).toBe("308");
+
+    legacyDb.prepare("UPDATE general SET trx_ks = ? WHERE id = 1").run("0308");
+    const after = legacyDb.prepare("SELECT trx_ks FROM general WHERE id = 1").get() as {
+      trx_ks: string;
+    };
+    expect(after.trx_ks).toBe("0308");
+
+    legacyDb.close();
+  });
 });
