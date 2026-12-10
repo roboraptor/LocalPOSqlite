@@ -37,3 +37,31 @@ export function isWithinDateRange(dateStr: string, from: string, to: string): bo
   if (toBound && Number.isFinite(toBound) && ts > toBound) return false;
   return true;
 }
+
+export type PaymentMethodCategory = "cash" | "card" | "qr" | "other";
+
+export function normalizePaymentMethod(method?: string | null): PaymentMethodCategory {
+  const raw = (method || "").toLowerCase().trim();
+  if (raw === "cash" || raw === "hotovost" || raw === "hotově") return "cash";
+  if (raw === "card" || raw === "karta" || raw === "kartou") return "card";
+  if (raw === "qr" || raw === "qr platba" || raw === "qr_platba") return "qr";
+  return "other";
+}
+
+export function formatPaymentMethod(method?: string | null): string {
+  const trimmed = (method || "").trim();
+  if (!trimmed) return "Neuvedeno";
+  const category = normalizePaymentMethod(trimmed);
+  if (category === "cash") return "Hotovost";
+  if (category === "card") return "Karta";
+  if (category === "qr") return "QR platba";
+  return trimmed;
+}
+
+export function escapeCsvCell(value: unknown): string {
+  const str = value == null ? "" : String(value);
+  if (/[";,\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}

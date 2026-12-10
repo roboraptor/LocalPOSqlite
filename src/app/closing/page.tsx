@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import * as Fa from "react-icons/fa6";
 import { GeneralSettings, Item, ParsedReceipt, ParsedTab } from "@/types/db";
-import { formatCurrency, isWithinDateRange } from "@/lib/format";
+import { formatCurrency, isWithinDateRange, normalizePaymentMethod } from "@/lib/format";
 import { PrintFooter, PrintHeader } from "@/components/PrintHeader";
 
 interface ProductSaleEntry {
@@ -271,14 +271,14 @@ export default function ClosingPage() {
         addItems(r.items || [], false);
         totalRevenue += receiptTotal;
 
-        const rawMethod = (r.payment_method || "").toLowerCase().trim();
-        if (rawMethod === "cash" || rawMethod === "hotovost" || rawMethod === "hotově") {
+        const method = normalizePaymentMethod(r.payment_method);
+        if (method === "cash") {
           cashRevenue += receiptTotal;
           cashCount += 1;
-        } else if (rawMethod === "card" || rawMethod === "karta" || rawMethod === "kartou") {
+        } else if (method === "card") {
           cardRevenue += receiptTotal;
           cardCount += 1;
-        } else if (rawMethod === "qr" || rawMethod === "qr platba" || rawMethod === "qr_platba") {
+        } else if (method === "qr") {
           qrRevenue += receiptTotal;
           qrCount += 1;
         } else {

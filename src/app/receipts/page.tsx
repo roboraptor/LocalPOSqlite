@@ -4,7 +4,14 @@
 import { useEffect, useMemo, useState } from "react";
 import * as Fa from "react-icons/fa6";
 import { GeneralSettings, ParsedReceipt, ParsedTab } from "@/types/db";
-import { formatCurrency, isWithinDateRange, toTimestamp } from "@/lib/format";
+import {
+  formatCurrency,
+  formatPaymentMethod,
+  isWithinDateRange,
+  normalizePaymentMethod,
+  PaymentMethodCategory,
+  toTimestamp,
+} from "@/lib/format";
 import { PrintFooter, PrintHeader } from "@/components/PrintHeader";
 
 export default function ReceiptsPage() {
@@ -22,6 +29,7 @@ export default function ReceiptsPage() {
   const [from, setFrom] = useState(""); // YYYY-MM-DD
   const [to, setTo] = useState(""); // YYYY-MM-DD
   const [issuedTo, setIssuedTo] = useState(""); // přesný match
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState<"" | PaymentMethodCategory>("");
 
   const fetchData = async () => {
     try {
@@ -119,6 +127,7 @@ export default function ReceiptsPage() {
             id: r.id,
             created_at: r.created_at,
             issued_to: r.issued_to,
+            payment_method: r.payment_method,
             items: r.items,
             isTab: false,
             is_table: false,
@@ -128,6 +137,7 @@ export default function ReceiptsPage() {
             id: t.id,
             created_at: t.updated_at || t.created_at,
             issued_to: t.name,
+            payment_method: null as string | null,
             items: t.items,
             isTab: true,
             is_table: t.is_table === 1 || (t.is_table as any) === true,
@@ -141,6 +151,14 @@ export default function ReceiptsPage() {
 
         if (issuedTo && String(r?.issued_to ?? "").trim() !== String(issuedTo).trim()) return false;
 
+        if (
+          viewMode === "receipts" &&
+          paymentMethodFilter &&
+          normalizePaymentMethod(r.payment_method) !== paymentMethodFilter
+        ) {
+          return false;
+        }
+
         if (q) {
           const id = String(r?.id ?? "");
           const person = String(r?.issued_to ?? "");
@@ -151,7 +169,7 @@ export default function ReceiptsPage() {
 
         return true;
       });
-  }, [receipts, activeTabs, viewMode, q, from, to, issuedTo]);
+  }, [receipts, activeTabs, viewMode, q, from, to, issuedTo, paymentMethodFilter]);
 
   if (loading) {
     return (
@@ -256,7 +274,7 @@ export default function ReceiptsPage() {
             style={{
               display: "grid",
               gap: "0.75rem",
-              gridTemplateColumns: "1fr 2fr",
+              gridTemplateColumns: viewMode === "receipts" ? "1fr 1fr 2fr" : "1fr 2fr",
               alignItems: "end",
             }}
           >
@@ -279,6 +297,28 @@ export default function ReceiptsPage() {
               </select>
             </div>
 
+            {viewMode === "receipts" && (
+              <div>
+                <label htmlFor="paymentMethod" className="form-label">
+                  Platba
+                </label>
+                <select
+                  id="paymentMethod"
+                  className="select input"
+                  value={paymentMethodFilter}
+                  onChange={(e) =>
+                    setPaymentMethodFilter(e.target.value as "" | PaymentMethodCategory)
+                  }
+                >
+                  <option value="">Vše</option>
+                  <option value="cash">Hotovost</option>
+                  <option value="qr">QR platba</option>
+                  <option value="card">Karta</option>
+                  <option value="other">Ostatní</option>
+                </select>
+              </div>
+            )}
+
             <div>
               <label htmlFor="reset" className="form-label">
                 Zobrazeno: <strong>{filtered.length}</strong> /{" "}
@@ -292,6 +332,7 @@ export default function ReceiptsPage() {
                     setFrom("");
                     setTo("");
                     setIssuedTo("");
+                    setPaymentMethodFilter("");
                   }}
                 >
                   Reset filtrů
@@ -302,6 +343,7 @@ export default function ReceiptsPage() {
                     setViewMode(viewMode === "receipts" ? "tabs" : "receipts");
                     // Reset filter states that may be invalid for the other dataset
                     setIssuedTo("");
+                    setPaymentMethodFilter("");
                   }}
                 >
                   {viewMode === "receipts" ? (
@@ -349,6 +391,7 @@ export default function ReceiptsPage() {
                     </div>
                     <div className="receiptSub">
                       {new Date(r.created_at).toLocaleString("cs-CZ")}
+                      {!r.isTab ? ` • ${formatPaymentMethod(r.payment_method)}` : ""}
                       {!r.isTab && r.issued_to ? ` • Pro: ${r.issued_to}` : ""}
                     </div>
                   </div>

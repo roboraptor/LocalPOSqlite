@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import * as Fa from "react-icons/fa6";
+import { escapeCsvCell, formatPaymentMethod } from "@/lib/format";
 
 export default function ExportPage() {
   const [loading, setLoading] = useState(false);
@@ -52,7 +53,16 @@ export default function ExportPage() {
       const data = await res.json();
 
       // Hlavička CSV
-      const header = ["ID", "Datum", "Čas", "Vystaveno pro", "Staff", "Celkem", "Položky"];
+      const header = [
+        "ID",
+        "Datum",
+        "Čas",
+        "Platební metoda",
+        "Vystaveno pro",
+        "Staff",
+        "Celkem",
+        "Položky",
+      ];
       const rows = data.map((r: any) => {
         const dateObj = new Date(r.created_at);
         const date = dateObj.toLocaleDateString("cs-CZ");
@@ -68,14 +78,17 @@ export default function ExportPage() {
           r.id,
           date,
           time,
+          formatPaymentMethod(r.payment_method),
           r.issued_to || "",
           r.is_staff ? "ANO" : "NE",
           total,
-          `"${itemsStr.replace(/"/g, '""')}"`, // Ošetření uvozovek pro CSV
-        ].join(";");
+          itemsStr,
+        ]
+          .map(escapeCsvCell)
+          .join(";");
       });
 
-      const csvContent = "\uFEFF" + [header.join(";"), ...rows].join("\n"); // \uFEFF je BOM pro Excel
+      const csvContent = "\uFEFF" + [header.map(escapeCsvCell).join(";"), ...rows].join("\n"); // \uFEFF je BOM pro Excel
       downloadFile(
         csvContent,
         `uctenky_${new Date().toISOString().slice(0, 10)}.csv`,
@@ -119,16 +132,10 @@ export default function ExportPage() {
 
       const header = ["ID", "Název", "Cena", "Kategorie", "Pozice"];
       const rows = data.map((item: any) =>
-        [
-          item.id,
-          `"${item.name.replace(/"/g, '""')}"`,
-          item.price,
-          item.category,
-          item.position,
-        ].join(";"),
+        [item.id, item.name, item.price, item.category, item.position].map(escapeCsvCell).join(";"),
       );
 
-      const csvContent = "\uFEFF" + [header.join(";"), ...rows].join("\n");
+      const csvContent = "\uFEFF" + [header.map(escapeCsvCell).join(";"), ...rows].join("\n");
       downloadFile(
         csvContent,
         `items_export_${new Date().toISOString().slice(0, 10)}.csv`,
