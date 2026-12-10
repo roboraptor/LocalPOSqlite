@@ -414,8 +414,8 @@ export default function ClosingPage() {
           {/* Row 1: Období selector & Date inputs */}
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
             <div>
-              <h5 className="form-label mb-2">
-                <Fa.FaCalendarDays className="me-2" /> Výběr období
+              <h5 className="form-label mb-2 d-flex align-items-center gap-2">
+                <Fa.FaCalendarDays /> Výběr období
               </h5>
               <div className="d-flex flex-wrap gap-2">
                 <button
@@ -500,8 +500,8 @@ export default function ClosingPage() {
 
           {/* Row 2: Typ dat v uzávěrce */}
           <div>
-            <h5 className="form-label mb-2">
-              <Fa.FaSliders className="me-2" /> Typ dat v uzávěrce
+            <h5 className="form-label mb-2 d-flex align-items-center gap-2">
+              <Fa.FaSliders /> Typ dat v uzávěrce
             </h5>
             <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
               <div className="d-flex flex-wrap gap-2">
@@ -572,8 +572,8 @@ export default function ClosingPage() {
           <div className="d-flex flex-column gap-3">
             {/* Card: Payment methods */}
             <div className="card cardPad">
-              <h5 className="card-header px-0 pt-0 pb-3 border-bottom mb-3 text-white">
-                <Fa.FaCreditCard className="me-2" /> Platební metody
+              <h5 className="card-header px-0 pt-0 pb-3 border-bottom mb-3 text-white d-flex align-items-center gap-2">
+                <Fa.FaCreditCard /> Platební metody
               </h5>
 
               {/* Payment methods list */}
@@ -649,8 +649,8 @@ export default function ClosingPage() {
 
             {/* Card: Categories */}
             <div className="card cardPad">
-              <h5 className="card-header px-0 pt-0 pb-3 border-bottom mb-3 text-white">
-                <Fa.FaTags className="me-2" /> Tržby podle kategorií
+              <h5 className="card-header px-0 pt-0 pb-3 border-bottom mb-3 text-white d-flex align-items-center gap-2">
+                <Fa.FaTags /> Tržby podle kategorií
               </h5>
               {stats.categories.length === 0 ? (
                 <p className="text-mute my-0">Žádná data pro vybrané období.</p>
@@ -675,8 +675,8 @@ export default function ClosingPage() {
 
           {/* Column 2: Product Mix */}
           <div className="card cardPad" style={{ gridColumn: "span 2" }}>
-            <h5 className="card-header px-0 pt-0 pb-3 border-bottom mb-3 text-white">
-              <Fa.FaBurger className="me-2" /> Prodané položky (Product Mix)
+            <h5 className="card-header px-0 pt-0 pb-3 border-bottom mb-3 text-white d-flex align-items-center gap-2">
+              <Fa.FaBurger /> Prodané položky (Product Mix)
             </h5>
             {stats.products.length === 0 ? (
               <p className="text-mute my-0">Žádný prodej za vybrané období.</p>
