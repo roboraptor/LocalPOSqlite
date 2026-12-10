@@ -1,6 +1,7 @@
 // c:\projects\LocalPOSjson\src\app\api\receipts\route.ts
 import { NextRequest, NextResponse } from "next/server";
 import db from "@/db";
+import { createReceiptWithTabCleanup } from "@/lib/dbOps";
 
 // GET - Načíst všechny účtenky (nebo odhad dalšího ID přes ?nextId=1)
 export async function GET(req: NextRequest) {
@@ -31,26 +32,20 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { receipt, issued_to, payment_method, is_staff, eet_fik, eet_bkp, eet_pkp } = body;
+    const { receipt, issued_to, payment_method, is_staff, tab_id, eet_fik, eet_bkp, eet_pkp } = body;
 
-    const stmt = db.prepare(`
-        INSERT INTO receipts (created_at, issued_to, items, payment_method, is_staff, eet_fik, eet_bkp, eet_pkp)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `);
+    const result = createReceiptWithTabCleanup(db, {
+      receipt,
+      issued_to,
+      payment_method,
+      is_staff,
+      tab_id: tab_id != null ? Number(tab_id) : null,
+      eet_fik,
+      eet_bkp,
+      eet_pkp,
+    });
 
-    // Ukládáme items jako JSON string
-    const info = stmt.run(
-      new Date().toISOString(),
-      issued_to || null,
-      JSON.stringify(receipt || []),
-      payment_method || null,
-      is_staff ? 1 : 0,
-      eet_fik || null,
-      eet_bkp || null,
-      eet_pkp || null,
-    );
-
-    return NextResponse.json({ success: true, id: info.lastInsertRowid });
+    return NextResponse.json({ success: true, id: result.id });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

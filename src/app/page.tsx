@@ -417,28 +417,11 @@ export default function PosPage() {
           issued_to: activeTab ? activeTab.name : null,
           payment_method: paymentMethod,
           is_staff: activeTab ? Boolean(activeTab.is_staff) : false,
+          tab_id: activeTab ? activeTab.id : null,
         }),
       });
 
       if (!res.ok) throw new Error("Chyba při ukládání.");
-
-      // Pokud platíme tab, vymažeme ho (u permanentních účtů/stolů/staff ho jen vyprázdníme)
-      if (activeTab) {
-        if (activeTab.is_table || activeTab.is_permanent || activeTab.is_staff) {
-          await fetch("/api/tabs", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: activeTab.id, items: [] }),
-          });
-        } else {
-          // Obyčejný účet se smaže
-          await fetch("/api/tabs", {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: activeTab.id }),
-          });
-        }
-      }
 
       await fetchAllData();
       clearReceipt();

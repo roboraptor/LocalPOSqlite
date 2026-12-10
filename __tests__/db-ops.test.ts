@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import Database from "better-sqlite3";
 import { initDb } from "@/db";
-import { transferTabItems } from "@/lib/dbOps";
+import { transferTabItems, createReceiptWithTabCleanup } from "@/lib/dbOps";
 import type { Item } from "@/types/db";
 
 const makeItem = (id: number, name: string, price: number): Item => ({
@@ -141,5 +141,65 @@ describe("dbOps", () => {
     expect(JSON.parse(source.items)).toEqual([]);
     expect(created.name).toBe("Petr");
     expect(JSON.parse(created.items)).toEqual([pivo]);
+  });
+
+  it("atomically saves receipt and deletes temporary tab", () => {
+    const now = "2026-12-10T18:00:00.000Z";
+    const pivo = makeItem(1, "Pivo", 45);
+    const temp = memDb
+      .prepare(
+        "INSERT INTO tabs (name, is_permanent, is_table, is_staff, created_at, updated_at, items) VALUES (?, 0, 0, 0, ?, ?, ?)",
+      )
+      .run("Karel", now, now, JSON.stringify([pivo]));
+
+    const res = createReceiptWithTabCleanup(memDb, {
+      receipt: [pivo],
+      issued_to: "Karel",
+      payment_method: "Cash",
+      is_staff: false,
+      tab_id: Number(temp.lastInsertRowid),
+      now: "2026-12-10T18:10:00.000Z",
+    });
+
+    const receiptRow = memDb
+      .prepare("SELECT * FROM receipts WHERE id = ?")
+      .get(res.id) as { issued_to: string; payment_method: string; items: string };
+    const tabRow = memDb.prepare("SELECT * FROM tabs WHERE id = ?").get(temp.lastInsertRowid);
+
+    expect(receiptRow.issued_to).toBe("Karel");
+    expect(receiptRow.payment_method).toBe("Cash");
+    expect(JSON.parse(receiptRow.items)).toEqual([pivo]);
+    expect(tabRow).toBeUndefined();
+  });
+
+  it("atomically saves receipt and empties permanent table while updating updated_at", () => {
+    const oldNow = "2026-12-09T10:00:00.000Z";
+    const payNow = "2026-12-10T18:15:00.000Z";
+    const pivo = makeItem(1, "Pivo", 45);
+    const table = memDb
+      .prepare(
+        "INSERT INTO tabs (name, is_permanent, is_table, is_staff, created_at, updated_at, items) VALUES (?, 1, 1, 0, ?, ?, ?)",
+      )
+      .run("Stůl 5", oldNow, oldNow, JSON.stringify([pivo]));
+
+    const res = createReceiptWithTabCleanup(memDb, {
+      receipt: [pivo],
+      issued_to: "Stůl 5",
+      payment_method: "QR",
+      is_staff: false,
+      tab_id: Number(table.lastInsertRowid),
+      now: payNow,
+    });
+
+    const receiptRow = memDb
+      .prepare("SELECT payment_method FROM receipts WHERE id = ?")
+      .get(res.id) as { payment_method: string };
+    const tableRow = memDb
+      .prepare("SELECT items, updated_at FROM tabs WHERE id = ?")
+      .get(table.lastInsertRowid) as { items: string; updated_at: string };
+
+    expect(receiptRow.payment_method).toBe("QR");
+    expect(JSON.parse(tableRow.items)).toEqual([]);
+    expect(tableRow.updated_at).toBe(payNow);
   });
 });

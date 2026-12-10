@@ -123,3 +123,67 @@ export function transferTabItems(
 
   return tx();
 }
+
+export interface CreateReceiptPayload {
+  receipt: Item[];
+  issued_to?: string | null;
+  payment_method?: string | null;
+  is_staff?: boolean | number;
+  tab_id?: number | null;
+  eet_fik?: string | null;
+  eet_bkp?: string | null;
+  eet_pkp?: string | null;
+  now?: string;
+}
+
+/**
+ * Atomically inserts a receipt and settles (clears or deletes) the associated tab if provided.
+ */
+export function createReceiptWithTabCleanup(
+  database: Database.Database,
+  payload: CreateReceiptPayload,
+): { id: number } {
+  const tx = database.transaction(() => {
+    const now = payload.now ?? new Date().toISOString();
+    const info = database
+      .prepare(
+        `
+        INSERT INTO receipts (created_at, issued_to, items, payment_method, is_staff, eet_fik, eet_bkp, eet_pkp)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      )
+      .run(
+        now,
+        payload.issued_to || null,
+        JSON.stringify(payload.receipt || []),
+        payload.payment_method || null,
+        payload.is_staff ? 1 : 0,
+        payload.eet_fik || null,
+        payload.eet_bkp || null,
+        payload.eet_pkp || null,
+      );
+
+    if (payload.tab_id != null) {
+      const tab = database
+        .prepare("SELECT id, is_permanent, is_table, is_staff FROM tabs WHERE id = ?")
+        .get(payload.tab_id) as
+        | { id: number; is_permanent: number; is_table: number; is_staff: number }
+        | undefined;
+
+      if (tab) {
+        if (tab.is_permanent || tab.is_table || tab.is_staff) {
+          database
+            .prepare("UPDATE tabs SET items = '[]', updated_at = ? WHERE id = ?")
+            .run(now, tab.id);
+        } else {
+          database.prepare("DELETE FROM tabs WHERE id = ?").run(tab.id);
+        }
+      }
+    }
+
+    return { id: Number(info.lastInsertRowid) };
+  });
+
+  return tx();
+}
+
